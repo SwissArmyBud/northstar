@@ -1,0 +1,13 @@
+{
+  "alpaca": {
+    "keyId": "KEY_ID_VALUE",
+    "secretKey": "KEY_SECRET_VALUE"
+  },
+  "tiingo": {
+    "apiToken": "API_TOKEN_FROM_WEBSITE"
+  },
+  "firstTrust": {
+    "30346N158": 20711,
+    "30341P273": 19562
+  }
+}

@@ -1,0 +1,11 @@
+Symbol,CUSIP,OSISymbol,Security Description,Account Nickname,Institution Name,Account Number,Account Name,Asset Classification,Quantity,Price,Estimated Yield,Market Value,Daily Price Change,Daily Dollar Change,Daily Percentage Change,Estimated Annual Income,Holding Percent,Maturity Date,Coupon Rate,Product Type,Analyst Rating,Target Price,Last Research Date
+"VYM",="921946406",,"VANGUARD HIGH DIVIDEND YIELD ETF","Alice Doe","Stifel","41827365",,"Equity",12,158.36,2.24,1900.32,,,,42.57,18.1890,,,"Exchange Traded Funds",,,""
+"SCHD",="808524797",,"SCHWAB US DIVIDEND EQUITY ETF","Alice Doe","Stifel","41827365",,"Equity",60,35.29,3.02,2117.40,,,,63.96,20.2667,,,"Exchange Traded Funds",,,""
+"VIG",="921908844",,"VANGUARD DIVIDEND APPRECIATION ETF","Alice Doe","Stifel","41829210",,"Equity",8,243.03,1.53,1944.24,,,,29.74,18.6093,,,"Exchange Traded Funds",,,""
+"DGRO",="46434V621",,"ISHARES CORE DIVIDEND GROWTH ETF","Alice Doe","Stifel","41829210",,"Equity",25,79.6,1.93,1990.00,,,,38.50,19.0473,,,"Exchange Traded Funds",,,""
+"PJFAX",="74437E107",,"PGIM JENNISON GROWTH CL A","Alice Doe","Stifel","41829210",,"Equity",1.84,58.6,0,107.82,,,,,1.0320,,,"Mutual Funds",,,""
+"WFC'L",="949746804",,"WELLS FARGO & COMPANY PERPETUAL PFD CONVERTIBLE CL A 7.5%","Alice Doe","Stifel","41829210",,"Fixed Income",1,1049.24,7.15,1049.24,,,,75.00,10.0428,,7.5,"Preferred Stock",,,""
+"SPYI",="78433H303",,"NEOS S&P 500 HIGH INCOME ETF","Alice Doe","Stifel","41829210",,"Alternative Investments",5,49.62,12.48,248.10,,,,30.96,2.3747,,,"Exchange Traded Funds",,,""
+"",="30346N158",,"FIRST TRUST STRATEGIC ALLOC 60/40 4Q26 MO RE","Alice Doe","Stifel","41827365",,"Other",70,9.875,3.45,691.25,,,,23.85,6.6163,,,"UIT",,,""
+,,,"STIFEL FDIC INSURED BANK DEPOSIT PROGRAM","Alice Doe","Stifel","41827365",,"Cash and Equivalents",,,,358.59,,,,,3.4323,,,"Cash Product",,,""
+,,,"STIFEL FDIC INSURED BANK DEPOSIT FOR RETIREMENT ACCT","Alice Doe","Stifel","41829210",,"Cash and Equivalents",,,,40.70,,,,,0.3896,,,"Cash Product",,,""

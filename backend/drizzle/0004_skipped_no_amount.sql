@@ -1,0 +1,1 @@
+ALTER TABLE "import_files" ADD COLUMN "rows_skipped_no_amount" integer DEFAULT 0 NOT NULL;
