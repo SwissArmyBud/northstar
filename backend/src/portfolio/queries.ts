@@ -1,7 +1,7 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, max } from "drizzle-orm";
 import { db } from "../db/client.js";
-import { accounts, instruments, positionSnapshots, statements, transactions } from "../db/schema.js";
-import type { PositionRow, TxnRow } from "./compute.js";
+import { accounts, instruments, positionSnapshots, statements, transactions, taxLots } from "../db/schema.js";
+import type { PositionRow, TxnRow, LotRow } from "./compute.js";
 
 // Data volumes are small (tens of holdings, years of history), so views load the relevant rows and
 // compute in memory with the pure functions in compute.ts.
@@ -58,4 +58,21 @@ export interface TxnDetail {
 /** Today's date in the server's local time zone, YYYY-MM-DD. */
 export function today(): string {
   return new Date().toLocaleDateString("en-CA");
+}
+
+/** The newest tax-lot snapshot (cost basis), or none. */
+export async function loadLatestTaxLots(): Promise<{ asOfDate: string | null; lots: LotRow[] }> {
+  const [{ d }] = await db.select({ d: max(taxLots.asOfDate) }).from(taxLots);
+  if (!d) return { asOfDate: null, lots: [] };
+  const lots = await db
+    .select({
+      accountId: taxLots.accountId,
+      instrumentId: taxLots.instrumentId,
+      quantity: taxLots.quantity,
+      costBasis: taxLots.costBasis,
+      holdingTerm: taxLots.holdingTerm,
+    })
+    .from(taxLots)
+    .where(eq(taxLots.asOfDate, d));
+  return { asOfDate: d, lots };
 }

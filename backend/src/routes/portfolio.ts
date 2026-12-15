@@ -13,6 +13,7 @@ import {
   incomeBy,
   incomeOnly,
   calculatedValuation,
+  unrealizedGains,
 } from "../portfolio/compute.js";
 import { latestCloses, noSourceIds } from "../marketdata/sync.js";
 import { splitAdjust } from "../marketdata/history.js";
@@ -20,7 +21,7 @@ import { minusDays } from "../marketdata/research.js";
 import { db } from "../db/client.js";
 import { marketPrices, corporateActions, marketDataStatus } from "../db/schema.js";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
-import { loadPositions, loadAccounts, loadInstruments, loadTransactions, today } from "../portfolio/queries.js";
+import { loadPositions, loadAccounts, loadInstruments, loadTransactions, loadLatestTaxLots, today } from "../portfolio/queries.js";
 import { loadGroupMapping } from "../groups/config.js";
 import { benchmarkHistory } from "../marketdata/benchmarks.js";
 
@@ -39,6 +40,15 @@ function instrumentLabel(i: { symbol: string | null; name: string | null; cusip:
   return { symbol: i?.symbol ?? null, name: i?.name ?? null, cusip: i?.cusip ?? null };
 }
 
+/** Totals for display: excluded holdings by label instead of id. */
+export function unrealizedSummary(
+  g: ReturnType<typeof unrealizedGains>,
+  instMap: Map<number, { symbol: string | null; name: string | null; cusip: string | null }>,
+) {
+  const { holdings: _rows, excluded, ...totals } = g;
+  return { ...totals, excluded: excluded.map((id) => instMap.get(id)?.symbol ?? instMap.get(id)?.name ?? instMap.get(id)?.cusip ?? `#${id}`) };
+}
+
 export async function portfolioRoutes(app: FastifyInstance) {
   // ---------- overview ----------
   app.get("/api/portfolio/overview", async (req) => {
@@ -55,6 +65,8 @@ export async function portfolioRoutes(app: FastifyInstance) {
     const calc = calculatedValuation(holdings, closes, cashIds, await noSourceIds());
     const groups = await loadGroupMapping(insts);
     const history = valueHistory(positions, acctIds).map(({ date, total }) => ({ date, total }));
+    const taxLots = await loadLatestTaxLots();
+    const gains = unrealizedGains(holdings, taxLots.lots, cashIds);
 
     return {
       valuation: "reported",
@@ -67,6 +79,8 @@ export async function portfolioRoutes(app: FastifyInstance) {
       },
       total: latest ? totalAt(positions, latest) : "0",
       estimatedAnnualIncome: latest ? estimatedAnnualIncomeAt(positions, latest) : "0",
+      // Reported market value minus cost basis from the newest tax-lot file (null when none imported).
+      unrealized: taxLots.asOfDate ? { ...unrealizedSummary(gains, instMap), lotsAsOf: taxLots.asOfDate } : null,
       accounts: latest
         ? accountTotalsAt(positions, latest, acctIds).map((a) => ({ ...a, displayName: acctMap.get(a.accountId)!.displayName }))
         : [],
@@ -75,6 +89,7 @@ export async function portfolioRoutes(app: FastifyInstance) {
         ...instrumentLabel(instMap.get(h.instrumentId)),
         group: groups.groups.length ? groups.groupOf(h.instrumentId) : null,
         market: calc.holdings[i],
+        unrealized: taxLots.asOfDate ? gains.holdings[i] : null,
       })),
       history,
       // Index ETFs rebased onto the portfolio's dollar scale, on the same statement dates.

@@ -64,4 +64,29 @@ export interface ActivityAdapter {
   parse(text: string): ParseResult<ActivityRecord>;
 }
 
-export type Adapter = StatementAdapter | ActivityAdapter;
+/** One open tax lot: an account's holding of a security, bought (or reinvested) on one date. */
+export interface TaxLotRecord {
+  sourceRow: number;
+  account: AccountRef;
+  instrument: InstrumentRef;
+  quantity: string;
+  costBasis: string;
+  /** Cash put in; null for lots bought with reinvested income. */
+  originalInvestment: string | null;
+  price: string | null;
+  marketValue: string | null;
+  openDate: string | null; // YYYY-MM-DD
+  holdingTerm: string | null; // "long" | "short" as reported
+  raw: Record<string, string>;
+}
+
+/** A full snapshot of open tax lots on one date (the newest snapshot replaces older ones). */
+export interface TaxLotAdapter {
+  kind: "taxlots";
+  name: string;
+  matches(fileName: string, header: string[]): boolean;
+  asOfDate(fileName: string): string | null;
+  parse(text: string): ParseResult<TaxLotRecord>;
+}
+
+export type Adapter = StatementAdapter | ActivityAdapter | TaxLotAdapter;

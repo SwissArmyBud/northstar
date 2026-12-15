@@ -10,11 +10,13 @@ import {
   trailingTwelveMonths,
   incomeByMonth,
   calculatedValuation,
+  unrealizedGains,
 } from "../portfolio/compute.js";
-import { loadPositions, loadInstruments, loadTransactions, today } from "../portfolio/queries.js";
+import { loadPositions, loadInstruments, loadTransactions, loadLatestTaxLots, today } from "../portfolio/queries.js";
+import { unrealizedSummary } from "./portfolio.js";
 import { loadGroupMapping, UNASSIGNED, type GroupMapping } from "../groups/config.js";
 import { latestCloses, noSourceIds } from "../marketdata/sync.js";
-import { performanceTable, PERIODS, type SecurityInput } from "../portfolio/performance.js";
+import { performanceTable, ytdReturn, PERIODS, type SecurityInput } from "../portfolio/performance.js";
 import { db } from "../db/client.js";
 import { benchmarkRows, type BenchmarkRow } from "../marketdata/benchmarks.js";
 import { marketPrices, corporateActions } from "../db/schema.js";
@@ -84,10 +86,13 @@ type PerfSets = { name: string; instrumentIds: number[]; instrumentId?: number; 
 
 async function performance(holdings: HeldRow[], cashIds: Set<number>, sets: PerfSets, label: (id: number) => string) {
   const { endDate, inputs } = await performanceInputs(holdings, cashIds);
-  if (!endDate) return { endDate: null, periods: PERIODS, rows: [], benchmarks: [] as BenchmarkRow[] };
+  if (!endDate) return { endDate: null, periods: PERIODS, rows: [], benchmarks: [] as BenchmarkRow[], ytd: null };
+  const ytd = ytdReturn(inputs, endDate, sets[0]?.instrumentIds ?? []);
   return {
     endDate,
     periods: PERIODS,
+    // Year to date for the first set (the consolidated portfolio, or the group), same method as the periods.
+    ytd: { ...ytd, excluded: ytd.excluded.map((e) => ({ symbol: label(e.instrumentId), reason: e.reason })) },
     // Index proxies (SPY/DIA/IWM) over the same periods to the same end date.
     benchmarks: await benchmarkRows(endDate),
     rows: performanceTable(inputs, endDate, sets).map((row, i) => ({
@@ -169,6 +174,8 @@ export async function groupRoutes(app: FastifyInstance) {
     const holdings = latest ? holdingsAt(mine, latest) : [];
     const closes = await latestCloses(holdings.map((h) => h.instrumentId));
     const calc = calculatedValuation(holdings, closes, cashIdsOf(insts), await noSourceIds());
+    const taxLots = await loadLatestTaxLots();
+    const gains = unrealizedGains(holdings, taxLots.lots, cashIdsOf(insts));
 
     return {
       group: def,
@@ -179,9 +186,17 @@ export async function groupRoutes(app: FastifyInstance) {
       share: t?.share ?? null,
       drift: drift(t?.share ?? null, def.target),
       estimatedAnnualIncome: t?.estimatedAnnualIncome ?? "0",
+      unrealized: taxLots.asOfDate ? { ...unrealizedSummary(gains, instMap), lotsAsOf: taxLots.asOfDate } : null,
       holdings: holdings.map((h, i) => {
         const inst = instMap.get(h.instrumentId);
-        return { ...h, symbol: inst?.symbol ?? null, name: inst?.name ?? null, cusip: inst?.cusip ?? null, market: calc.holdings[i] };
+        return {
+          ...h,
+          symbol: inst?.symbol ?? null,
+          name: inst?.name ?? null,
+          cusip: inst?.cusip ?? null,
+          market: calc.holdings[i],
+          unrealized: taxLots.asOfDate ? gains.holdings[i] : null,
+        };
       }),
       // consolidated statement dates, so dates the group held nothing show as 0
       history: valueHistoryBy(positions, mapping.groupOf, [name]).map((p) => ({ date: p.date, total: p.by[name] })),

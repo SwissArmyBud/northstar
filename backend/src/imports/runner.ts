@@ -11,15 +11,18 @@ import {
   statements,
   positionSnapshots,
   transactions,
+  taxLots,
 } from "../db/schema.js";
 import { readHeader, dateFromFileName } from "./csv.js";
 import { applyCutoff, assignDedupeKeys } from "./rules.js";
 import { stifelHoldings } from "./adapters/stifelHoldings.js";
 import { stifelActivity } from "./adapters/stifelActivity.js";
-import type { AccountRef, InstrumentRef, Adapter, StatementAdapter, ActivityAdapter } from "./types.js";
+import { stifelTaxLots } from "./adapters/stifelTaxLots.js";
+import type { AccountRef, InstrumentRef, Adapter, StatementAdapter, ActivityAdapter, TaxLotAdapter } from "./types.js";
 
-const ADAPTERS: Adapter[] = [stifelHoldings, stifelActivity];
-const SUBDIRS = { statement: "statements", activity: "activity" } as const;
+const ADAPTERS: Adapter[] = [stifelHoldings, stifelActivity, stifelTaxLots];
+const SUBDIRS = { statement: "statements", activity: "activity", taxlots: "taxlots" } as const;
+export type ImportKind = keyof typeof SUBDIRS;
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -29,11 +32,11 @@ export interface FileResult {
   detail?: string;
 }
 
-/** Scan dataDir/statements and dataDir/activity and import any files not yet committed. */
+/** Scan dataDir/statements, /activity and /taxlots and import any files not yet committed. */
 export async function importDataDir(dataDir: string, log: FastifyBaseLogger): Promise<FileResult[]> {
   const results: FileResult[] = [];
-  // Statements first (they carry instrument types), then activity. Oldest file date first within each.
-  for (const kind of ["statement", "activity"] as const) {
+  // Statements first (they carry instrument types), then activity, then tax lots. Oldest file date first within each.
+  for (const kind of ["statement", "activity", "taxlots"] as const) {
     const dir = path.join(dataDir, SUBDIRS[kind]);
     let names: string[];
     try {
@@ -53,7 +56,7 @@ export async function importDataDir(dataDir: string, log: FastifyBaseLogger): Pr
   return results;
 }
 
-export async function importFile(filePath: string, kind: "statement" | "activity"): Promise<FileResult> {
+export async function importFile(filePath: string, kind: ImportKind): Promise<FileResult> {
   const fileName = path.basename(filePath);
   const bytes = await readFile(filePath);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -77,7 +80,9 @@ export async function importFile(filePath: string, kind: "statement" | "activity
     const detail =
       adapter.kind === "statement"
         ? await importStatement(adapter, fileName, sha256, text)
-        : await importActivity(adapter, fileName, sha256, text);
+        : adapter.kind === "activity"
+          ? await importActivity(adapter, fileName, sha256, text)
+          : await importTaxLots(adapter, fileName, sha256, text);
     return { fileName, outcome: "imported", detail };
   } catch (e) {
     const err = e as ImportError;
@@ -254,6 +259,73 @@ async function importActivity(adapter: ActivityAdapter, fileName: string, sha256
   });
 }
 
+// ---------- tax lots ----------
+
+async function importTaxLots(adapter: TaxLotAdapter, fileName: string, sha256: string, text: string) {
+  const asOfDate = adapter.asOfDate(fileName);
+  const { records, errors, skipped } = adapter.parse(text);
+  const total = records.length + errors.length + skipped.length;
+  if (!asOfDate) throw new ImportError([`cannot determine as-of date from file name "${fileName}"`], total);
+  if (errors.length) throw new ImportError(errors, total);
+  if (!records.length) throw new ImportError(["file contains no tax lots"], 0);
+
+  return db.transaction(async (tx) => {
+    // One snapshot per as-of date; like statements, an existing one is never overwritten.
+    const clash = await tx
+      .selectDistinct({ fileName: importFiles.fileName })
+      .from(taxLots)
+      .innerJoin(importFiles, eq(importFiles.id, taxLots.importFileId))
+      .where(eq(taxLots.asOfDate, asOfDate));
+    if (clash.length) {
+      throw new ImportError(
+        [
+          `tax lots as of ${asOfDate} already exist (from ${clash[0].fileName}). ` +
+            `They are never overwritten: to replace them, remove that import on the Imports page, then rescan.`,
+        ],
+        total,
+      );
+    }
+
+    const [file] = await tx
+      .insert(importFiles)
+      .values({
+        kind: "taxlots",
+        adapter: adapter.name,
+        fileName,
+        sha256,
+        status: "committed",
+        rowsTotal: total,
+        rowsSkippedNoAmount: skipped.length,
+        messages: skippedMessages(skipped),
+      })
+      .returning({ id: importFiles.id });
+
+    const accountIds = new Set<number>();
+    for (const r of records) {
+      const accountId = await upsertAccount(tx, r.account);
+      accountIds.add(accountId);
+      await tx.insert(taxLots).values({
+        importFileId: file.id,
+        asOfDate,
+        accountId,
+        instrumentId: await upsertInstrument(tx, r.instrument),
+        quantity: r.quantity,
+        costBasis: r.costBasis,
+        originalInvestment: r.originalInvestment,
+        price: r.price,
+        marketValue: r.marketValue,
+        openDate: r.openDate,
+        holdingTerm: r.holdingTerm,
+        sourceRow: r.sourceRow,
+        raw: r.raw,
+      });
+    }
+
+    await tx.update(importFiles).set({ rowsImported: records.length }).where(eq(importFiles.id, file.id));
+    return `${records.length} tax lots across ${accountIds.size} account(s) as of ${asOfDate}${skipped.length ? `, ${skipped.length} skipped (no cost basis)` : ""}`;
+  });
+}
+
 // ---------- reference data ----------
 
 async function upsertAccount(tx: Tx, a: AccountRef): Promise<number> {
@@ -339,6 +411,9 @@ export async function removeImport(id: number): Promise<{ fileName: string; remo
       const positions = ids.length ? await tx.delete(positionSnapshots).where(inArray(positionSnapshots.statementId, ids)).returning({ id: positionSnapshots.id }) : [];
       if (ids.length) await tx.delete(statements).where(inArray(statements.id, ids));
       removed = `${ids.length} statement(s), ${positions.length} position(s)`;
+    } else if (file.kind === "taxlots") {
+      const lots = await tx.delete(taxLots).where(eq(taxLots.importFileId, id)).returning({ id: taxLots.id });
+      removed = `${lots.length} tax lot(s)`;
     } else {
       const txns = await tx.delete(transactions).where(eq(transactions.importFileId, id)).returning({ id: transactions.id });
       removed = `${txns.length} transaction(s)`;

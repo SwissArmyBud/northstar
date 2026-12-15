@@ -53,7 +53,7 @@ export const importFiles = pgTable(
   "import_files",
   {
     id: serial("id").primaryKey(),
-    kind: text("kind").notNull(), // statement | activity
+    kind: text("kind").notNull(), // statement | activity | taxlots
     adapter: text("adapter").notNull(),
     fileName: text("file_name").notNull(),
     sha256: text("sha256").notNull(),
@@ -126,6 +126,29 @@ export const transactions = pgTable(
     uniqueIndex("transactions_dedupe_uq").on(t.dedupeKey),
     index("transactions_account_date_idx").on(t.accountId, t.tradeDate),
   ],
+);
+
+// Open tax lots (cost basis), one full snapshot per import file and as-of date. Only the newest
+// snapshot is used; older ones are kept as imported, like statements.
+export const taxLots = pgTable(
+  "tax_lots",
+  {
+    id: serial("id").primaryKey(),
+    importFileId: integer("import_file_id").notNull().references(() => importFiles.id),
+    asOfDate: date("as_of_date").notNull(),
+    accountId: integer("account_id").notNull().references(() => accounts.id),
+    instrumentId: integer("instrument_id").notNull().references(() => instruments.id),
+    quantity: numeric("quantity").notNull(),
+    costBasis: numeric("cost_basis").notNull(),
+    originalInvestment: numeric("original_investment"), // null for reinvested lots
+    price: numeric("price"), // as reported in the lot file (informational)
+    marketValue: numeric("market_value"),
+    openDate: date("open_date"),
+    holdingTerm: text("holding_term"), // long | short
+    sourceRow: integer("source_row").notNull(),
+    raw: jsonb("raw").$type<Record<string, string>>().notNull(),
+  },
+  (t) => [index("tax_lots_as_of_idx").on(t.asOfDate), index("tax_lots_import_idx").on(t.importFileId)],
 );
 
 // ---------- market data (Alpaca) ----------

@@ -34,13 +34,32 @@ export interface Holding extends InstrumentLabel {
 export interface Ttm { from: string; to: string; amount: string; count: number }
 export interface Point { date: string; total: string }
 
+/** Per holding: reported market value minus tax-lot cost basis (newest lot file). */
+export type HoldingGain =
+  | { status: "ok"; costBasis: string; gain: string; gainPct: string | null; lots: number; long: number; short: number }
+  | { status: "mismatch"; lotQuantity: string; costBasis: string; lots: number; long: number; short: number }
+  | { status: "no_lots" }
+  | { status: "cash" };
+
+export interface UnrealizedSummary {
+  lotsAsOf: string;
+  costBasis: string;
+  gain: string;
+  gainPct: string | null;
+  covered: number;
+  /** holdings (labels) left out: no lots, or lot quantity differs from the statement */
+  excluded: string[];
+}
+
 export interface Overview {
   valuation: string;
   asOfDate: string | null;
   total: string;
   estimatedAnnualIncome: string;
   accounts: { accountId: number; displayName: string; value: string; share: string | null; positions: number; estimatedAnnualIncome: string }[];
-  holdings: (Holding & { market?: { close: string | null; closeDate: string | null; value: string | null; basis?: string } })[];
+  holdings: (Holding & { market?: { close: string | null; closeDate: string | null; value: string | null; basis?: string }; unrealized?: HoldingGain | null })[];
+  /** null until a tax-lot file is imported */
+  unrealized: UnrealizedSummary | null;
   history: Point[];
   /** Index ETFs rebased to the portfolio's value on baseDate; points align with history */
   benchmarkHistory: {
@@ -262,6 +281,7 @@ export interface GroupDetail {
   share: string | null;
   drift: string | null;
   estimatedAnnualIncome: string;
+  unrealized: UnrealizedSummary | null;
   holdings: Overview["holdings"];
   history: Point[];
   income: { ttm: Ttm; byMonth: { month: string; amount: string }[] };
@@ -287,4 +307,6 @@ export interface Performance {
   rows: { name: string; instrumentId?: number | null; symbol?: string | null; periods: PerformanceCell[] }[];
   /** Index proxies (SPY/DIA/IWM), same periods and end date; empty on per-holding tables */
   benchmarks: { name: string; symbol: string; error: string | null; periods: PerformanceCell[] }[];
+  /** Year to date for the first row's set (consolidated portfolio / the group); null without market data */
+  ytd: PerformanceCell | null;
 }

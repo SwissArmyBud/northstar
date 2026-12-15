@@ -91,7 +91,7 @@ export function Imports() {
                         action={() => removeImport(f)}
                         pendingLabel="Removing…"
                         report={setHistoryResult}
-                        confirm={`Remove ${f.fileName}? This deletes the ${f.kind === "statement" ? "statements and positions" : "transactions"} it imported. The file stays in the data folder; rescan to import it (or a corrected version) again.`}
+                        confirm={`Remove ${f.fileName}? This deletes the ${f.kind === "statement" ? "statements and positions" : f.kind === "taxlots" ? "tax lots" : "transactions"} it imported. The file stays in the data folder; rescan to import it (or a corrected version) again.`}
                         title={`Delete what this import created, so the file (or a corrected re-export) can be imported again`}
                       >
                         Remove

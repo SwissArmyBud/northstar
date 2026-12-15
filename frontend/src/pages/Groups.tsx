@@ -1,7 +1,7 @@
 import { useApi, type Groups as GroupsData, type GroupDetail as GroupDetailData, type GroupSummary, type Performance, type PerformanceCell } from "../api";
 import { Chart } from "../components/Chart";
-import { Card, Stat, Status, ReportedNote, HoldingsTable, Meter, WithYield } from "../components/bits";
-import { money, date, month, pct, signedPts, signedPct, signedMoney } from "../format";
+import { Card, Stat, Status, ReportedNote, HoldingsTable, UnrealizedStat, Meter, WithYield } from "../components/bits";
+import { money, date, month, pct, signedPts, signedPct, signedMoney, yieldOn } from "../format";
 import { href } from "../router";
 
 export const groupHref = (name: string) => href("groups", encodeURIComponent(name));
@@ -245,12 +245,12 @@ export function GroupDetail({ name }: { name: string }) {
               value={pct(data.share)}
               foot={data.group.target == null ? "no target set" : `target ${pct(data.group.target)} · ${signedPts(data.drift)}`}
             />
-            <Stat label="Income, trailing 12 months" value={money(data.income.ttm.amount)} foot={`${data.income.ttm.count} payments`} />
             <Stat
-              label="Estimated annual income"
-              value={<WithYield income={data.estimatedAnnualIncome} value={data.value} />}
-              foot="Stifel estimate on latest statement · % of the group's market value"
+              label="Income, trailing 12 months"
+              value={money(data.income.ttm.amount)}
+              foot={`vs. ${money(data.estimatedAnnualIncome)}${yieldOn(data.estimatedAnnualIncome, data.value) ? ` @ ${yieldOn(data.estimatedAnnualIncome, data.value)}` : ""} estimated`}
             />
+            <UnrealizedStat u={data.unrealized} />
           </div>
 
           <Card title="Value over time" note="reported market value per statement · current mapping applied to all dates">
@@ -271,7 +271,7 @@ export function GroupDetail({ name }: { name: string }) {
           </Card>
 
           <Card title="Holdings" note="weights within this group, all accounts combined">
-            <HoldingsTable holdings={data.holdings} showMarket />
+            <HoldingsTable holdings={data.holdings} showMarket lotsAsOf={data.unrealized?.lotsAsOf ?? null} />
           </Card>
 
           <Card title="Holdings performance" note="trailing total return per holding, current quantities">

@@ -1,8 +1,8 @@
 import { useApi, type Overview as OverviewData, type Groups } from "../api";
 import { Chart } from "../components/Chart";
-import { Card, Stat, Status, ReportedNote, HoldingsTable, TxnTable, Meter, WithYield } from "../components/bits";
+import { Card, Stat, Status, ReportedNote, HoldingsTable, UnrealizedStat, TxnTable, Meter } from "../components/bits";
 import { SyncBadge } from "../components/MarketDataPanel";
-import { money, date, price, signedMoney } from "../format";
+import { money, date, price, signedMoney, signedPct, yieldOn } from "../format";
 import { useMemo, useState } from "preact/hooks";
 import { Decimal } from "decimal.js";
 import { href } from "../router";
@@ -29,13 +29,13 @@ export function Overview() {
           <p class="subtitle">as of {date(data.asOfDate)}</p>
 
           <div class="kpis">
-            <Stat label="Income, trailing 12 months" value={money(data.income.ttm.amount)} foot={`${data.income.ttm.count} payments · ${date(data.income.ttm.from)} – ${date(data.income.ttm.to)}`} />
-            <CalculatedStat data={data} />
             <Stat
-              label="Estimated annual income"
-              value={<WithYield income={data.estimatedAnnualIncome} value={data.total} />}
-              foot="Stifel estimate on latest statement · % of consolidated value"
+              label="Income, trailing 12 months"
+              value={money(data.income.ttm.amount)}
+              foot={`vs. ${money(data.estimatedAnnualIncome)}${yieldOn(data.estimatedAnnualIncome, data.total) ? ` @ ${yieldOn(data.estimatedAnnualIncome, data.total)}` : ""} estimated`}
             />
+            <YtdStat groups={groups.data} />
+            <UnrealizedStat u={data.unrealized} />
             <Stat label="Accounts · holdings" value={`${data.accounts.length} · ${data.holdings.length}`} />
           </div>
 
@@ -75,7 +75,7 @@ export function Overview() {
           <GroupsCard data={groups.data} />
 
           <Card title="Holdings" note="all accounts combined">
-            <HoldingsTable holdings={data.holdings} showMarket />
+            <HoldingsTable holdings={data.holdings} showMarket lotsAsOf={data.unrealized?.lotsAsOf ?? null} />
           </Card>
 
           <Card title="Recent income">
@@ -90,22 +90,20 @@ export function Overview() {
   );
 }
 
-function CalculatedStat({ data }: { data: OverviewData }) {
-  const c = data.calculated;
-  if (!c.newestCloseDate) {
-    return <Stat label="Calculated value" value="—" foot="waiting for market data" />;
-  }
-  const diff = new Decimal(c.total).minus(data.total).toString();
-  const asOf = c.oldestCloseDate === c.newestCloseDate ? date(c.newestCloseDate) : `${date(c.oldestCloseDate)} – ${date(c.newestCloseDate)}`;
+/** Year-to-date total return of the consolidated portfolio (current holdings, same method as the performance panel). */
+function YtdStat({ groups }: { groups: Groups | null }) {
+  const y = groups?.performance.ytd;
+  if (!y || y.totalReturn == null) return <Stat label="Return, year to date" value="—" foot={groups ? "waiting for market data" : "loading…"} />;
   return (
     <Stat
-      label="Calculated value"
-      value={c.complete ? money(c.total) : `${money(c.total)}*`}
-      foot={
-        c.complete
-          ? `statement quantities × market close ${asOf} · ${signedMoney(diff)} vs reported`
-          : `* excludes ${c.missing.join(", ")} (no market data yet) · closes ${asOf}`
+      label="Return, year to date"
+      value={
+        <>
+          {signedPct(y.totalReturn)}
+          <span class="yield"> {signedMoney(y.gain)}</span>
+        </>
       }
+      foot={`price ${signedPct(y.priceReturn)} + dividends ${signedPct(y.dividendReturn)}`}
     />
   );
 }

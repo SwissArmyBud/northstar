@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import path from "node:path";
 import { desc, count } from "drizzle-orm";
 import { db } from "../db/client.js";
-import { accounts, instruments, importFiles, statements, positionSnapshots, transactions } from "../db/schema.js";
+import { accounts, instruments, importFiles, statements, positionSnapshots, transactions, taxLots } from "../db/schema.js";
 import { importDataDir, removeImport, RemoveError } from "../imports/runner.js";
 import { z } from "zod";
 import { config } from "../config.js";
@@ -14,7 +14,7 @@ export async function importRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/imports/summary", async () => {
-    const tables = { accounts, instruments, statements, positionSnapshots, transactions };
+    const tables = { accounts, instruments, statements, positionSnapshots, transactions, taxLots };
     const entries = await Promise.all(
       Object.entries(tables).map(async ([name, table]) => {
         const [{ n }] = await db.select({ n: count() }).from(table);

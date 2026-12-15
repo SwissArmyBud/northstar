@@ -257,3 +257,68 @@ export function valueHistoryBy<K extends string | number>(rows: PositionRow[], k
     return { date, total: sum(onDate.map((r) => r.marketValue)).toString(), by };
   });
 }
+
+// ---------- unrealized gain/loss (tax lots) ----------
+
+export interface LotRow {
+  accountId: number;
+  instrumentId: number;
+  quantity: string;
+  costBasis: string;
+  holdingTerm: string | null;
+}
+
+/**
+ * Unrealized gain per holding: reported market value (statement) minus the cost basis of the newest
+ * tax-lot snapshot. Cost basis doesn't move with price, so a lot file dated after the statement is fine,
+ * but only while it covers the same position: when the lots' quantity differs from the statement's by
+ * more than LOT_QTY_TOLERANCE (a buy or sell in between) the holding is "mismatch" and left out rather
+ * than shown wrong. Smaller differences are rounding between the two exports and are accepted.
+ * Cash has no basis. Totals cover only holdings with a gain, and say how many were left out.
+ */
+export const LOT_QTY_TOLERANCE = "0.1";
+
+export function unrealizedGains(
+  holdings: { instrumentId: number; quantity: string | null; value: string }[],
+  lots: LotRow[],
+  cashIds: Set<number> = new Set(),
+) {
+  let cost = new Decimal(0);
+  let value = new Decimal(0);
+  const excluded: number[] = [];
+  const rows = holdings.map((h) => {
+    if (cashIds.has(h.instrumentId) || h.quantity == null) return { instrumentId: h.instrumentId, status: "cash" as const };
+    const mine = lots.filter((l) => l.instrumentId === h.instrumentId);
+    if (!mine.length) {
+      excluded.push(h.instrumentId);
+      return { instrumentId: h.instrumentId, status: "no_lots" as const };
+    }
+    const lotQuantity = sum(mine.map((l) => l.quantity));
+    const costBasis = sum(mine.map((l) => l.costBasis));
+    const terms = { lots: mine.length, long: mine.filter((l) => l.holdingTerm === "long").length, short: mine.filter((l) => l.holdingTerm === "short").length };
+    if (lotQuantity.minus(h.quantity).abs().gt(LOT_QTY_TOLERANCE)) {
+      excluded.push(h.instrumentId);
+      return { instrumentId: h.instrumentId, status: "mismatch" as const, lotQuantity: lotQuantity.toString(), costBasis: costBasis.toString(), ...terms };
+    }
+    const gain = new Decimal(h.value).minus(costBasis);
+    cost = cost.plus(costBasis);
+    value = value.plus(h.value);
+    return {
+      instrumentId: h.instrumentId,
+      status: "ok" as const,
+      costBasis: costBasis.toString(),
+      gain: gain.toString(),
+      gainPct: ratio(gain, costBasis),
+      ...terms,
+    };
+  });
+  const gain = value.minus(cost);
+  return {
+    costBasis: cost.toString(),
+    gain: gain.toString(),
+    gainPct: ratio(gain, cost),
+    covered: rows.filter((r) => r.status === "ok").length,
+    excluded,
+    holdings: rows,
+  };
+}

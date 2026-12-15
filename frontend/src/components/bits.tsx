@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { Decimal } from "decimal.js";
-import { pct, money, qty, price, date, yieldOn, TYPE_LABELS } from "../format";
+import { pct, money, qty, price, date, yieldOn, signedMoney, signedPct, TYPE_LABELS } from "../format";
 import { href } from "../router";
-import type { Holding, Txn } from "../api";
+import type { Holding, HoldingGain, Txn, UnrealizedSummary } from "../api";
 
 /** "$276.37 @ 6.47%" with the yield in small grey text; just the amount when there is no yield. */
 export function WithYield({ income, value }: { income: string; value: string }) {
@@ -12,6 +12,24 @@ export function WithYield({ income, value }: { income: string; value: string }) 
       {money(income)}
       {y && <span class="yield"> @ {y}</span>}
     </>
+  );
+}
+
+/** Unrealized gain tile: "+$1,234.56 +12.3%" over the holdings that have a matching cost basis. */
+export function UnrealizedStat({ u }: { u: UnrealizedSummary | null }) {
+  if (!u) return <Stat label="Unrealized gain/loss" value="—" foot="no tax-lot file imported" />;
+  const left = u.excluded.length ? ` · excludes ${u.excluded.join(", ")} (no matching tax lots)` : "";
+  return (
+    <Stat
+      label="Unrealized gain/loss"
+      value={
+        <>
+          {signedMoney(u.gain)}
+          {u.gainPct != null && <span class="yield"> {signedPct(u.gainPct, 1)}</span>}
+        </>
+      }
+      foot={`on ${money(u.costBasis)} cost basis${left}`}
+    />
   );
 }
 
@@ -85,7 +103,29 @@ export function InstrumentLink({ id, symbol, name }: { id: number | null; symbol
   );
 }
 
-type HoldingRow = Holding & { market?: { close: string | null; closeDate: string | null; value: string | null; basis?: string } };
+type HoldingRow = Holding & { market?: { close: string | null; closeDate: string | null; value: string | null; basis?: string }; unrealized?: HoldingGain | null };
+
+const lotTerms = (g: { lots: number; long: number; short: number }) =>
+  `${g.lots} lot${g.lots === 1 ? "" : "s"}${g.long && g.short ? ` (${g.long} long, ${g.short} short)` : g.long ? " (long term)" : g.short ? " (short term)" : ""}`;
+
+/** "+$539.64 +41.0%" (percent of cost, small grey), or a muted reason with the detail on hover. */
+function GainCell({ g, lotsAsOf }: { g: HoldingGain | null | undefined; lotsAsOf: string | null }) {
+  const asOf = lotsAsOf ? ` · tax lots as of ${date(lotsAsOf)}` : "";
+  if (!g || g.status === "cash") return <td class="num muted">—</td>;
+  if (g.status === "no_lots") return <td class="num muted" title={`No tax lots for this holding${asOf}`}>no basis</td>;
+  if (g.status === "mismatch")
+    return (
+      <td class="num muted" title={`Tax lots cover ${qty(g.lotQuantity)} units (${lotTerms(g)}), not the statement quantity${asOf}`}>
+        lots differ
+      </td>
+    );
+  return (
+    <td class="num" title={`Cost basis ${money(g.costBasis)} · ${lotTerms(g)}${asOf}`}>
+      {signedMoney(g.gain)}
+      {g.gainPct != null && <span class="yield"> {signedPct(g.gainPct, 1)}</span>}
+    </td>
+  );
+}
 
 function marketCloseCell(m: HoldingRow["market"]) {
   if (m?.basis === "cash") return { text: "cash", title: "Cash balance: counted at the reported amount" };
@@ -93,8 +133,9 @@ function marketCloseCell(m: HoldingRow["market"]) {
   return { text: price(m?.close ?? null), title: m?.closeDate ? `close ${date(m.closeDate)}` : "no market data yet" };
 }
 
-export function HoldingsTable({ holdings, showMarket = false }: { holdings: HoldingRow[]; showMarket?: boolean }) {
+export function HoldingsTable({ holdings, showMarket = false, lotsAsOf = null }: { holdings: HoldingRow[]; showMarket?: boolean; lotsAsOf?: string | null }) {
   const showGroup = holdings.some((h) => h.group);
+  const showGain = holdings.some((h) => h.unrealized != null);
   if (!holdings.length) return <p class="muted">No positions on this statement.</p>;
   return (
     <table class="data">
@@ -104,11 +145,10 @@ export function HoldingsTable({ holdings, showMarket = false }: { holdings: Hold
           <th>Name</th>
           {showGroup && <th>Group</th>}
           <th class="num">Quantity</th>
-          <th class="num">Price</th>
+          {showMarket ? <th class="num" title="Latest stored market close (unadjusted)">Market close</th> : <th class="num">Price</th>}
           <th class="num">Market value</th>
+          {showGain && <th class="num" title="Market value minus tax-lot cost basis · % of cost">Unrealized G/L</th>}
           <th>Weight</th>
-          {showMarket && <th class="num" title="Latest stored market close (unadjusted)">Market close</th>}
-          {showMarket && <th class="num" title="Statement quantity × market close">Calculated value</th>}
           <th class="num">Est. annual income</th>
         </tr>
       </thead>
@@ -125,17 +165,18 @@ export function HoldingsTable({ holdings, showMarket = false }: { holdings: Hold
               </td>
             )}
             <td class="num">{qty(h.quantity)}</td>
-            <td class="num">{price(h.price)}</td>
-            <td class="num">{money(h.value)}</td>
-            <td>
-              <Meter fraction={h.weight} />
-            </td>
-            {showMarket && (
+            {showMarket ? (
               <td class={marketCloseCell(h.market).text.startsWith("$") ? "num" : "num muted"} title={marketCloseCell(h.market).title}>
                 {marketCloseCell(h.market).text}
               </td>
+            ) : (
+              <td class="num">{price(h.price)}</td>
             )}
-            {showMarket && <td class="num">{money(h.market?.value ?? null)}</td>}
+            <td class="num">{money(h.value)}</td>
+            {showGain && <GainCell g={h.unrealized} lotsAsOf={lotsAsOf} />}
+            <td>
+              <Meter fraction={h.weight} />
+            </td>
             <td class="num" title="Estimated annual income @ yield on market value">
               <WithYield income={h.estimatedAnnualIncome} value={h.value} />
             </td>

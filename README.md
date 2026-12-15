@@ -34,23 +34,24 @@ On startup the backend applies DB migrations, then imports CSVs from the data fo
 
 - `data/statements/MyHoldings-MM-DD-YY.csv` — Stifel holdings export (adapter `stifel-holdings-v1`): position snapshots; as-of date comes from the file name. One statement per account per date; a second one for the same date is rejected, never overwritten. Cash sweep rows ("Cash and Equivalents" / "Cash Product", no Symbol/CUSIP/Quantity/Price) are stored as cash balances identified by their description: amount only, no invented quantity or price. They count at face value in calculated values and are held flat in performance figures.
 - `data/activity/MyActivity-MM-DD-YY.csv` — Stifel activity export (adapter `stifel-activity-v1`): transactions. Rows older than the newest transaction date already in the DB are skipped; rows on that date are imported unless already present (dedupe by source `Id`, or a content hash when there is none). The cutoff is global across accounts because Stifel exports are consolidated (every account in every file).
+- `data/taxlots/MyUnrealizedTaxLots-MM-DD-YY.csv` — Stifel unrealized gain/loss export (adapter `stifel-taxlots-v1`): open tax lots with cost basis, open date and holding term; as-of date comes from the file name. Each file is a full snapshot and only the newest one is used. One snapshot per date, never overwritten. Unrealized gain/loss on the Overview and group pages is the holding's reported market value (latest statement) minus the lots' cost basis. A holding whose lots don't add up to the statement quantity, within 0.1 units of rounding (a buy or sell in between), shows "lots differ" and is left out of the totals, as is a holding with no lots ("no basis"); the totals name what they leave out. The file's own price, market value and gain columns are stored but not used.
 
 Files are tracked by SHA-256, so unchanged files are never re-imported. Each file commits atomically; any invalid row fails the whole file (see the Imports table in the UI). `POST /api/imports/scan` rescans without restarting.
 
-To replace an imported file (e.g. a corrected re-export for the same dates), click **Remove** on its row on the Imports page (`DELETE /api/imports/:id`), then **Rescan data folder**. Removal deletes the statements/positions or transactions that import created; the history row is kept, marked "removed".
+To replace an imported file (e.g. a corrected re-export for the same dates), click **Remove** on its row on the Imports page (`DELETE /api/imports/:id`), then **Rescan data folder**. Removal deletes the statements/positions, transactions or tax lots that import created; the history row is kept, marked "removed".
 
 ### What is Stifel-specific
 
 Users should know where Stifel's conventions show through:
 
-- **File names and columns:** files are recognized by their `MyHoldings-` / `MyActivity-` names and required Stifel column headers; a file no adapter recognizes is listed on the Imports page as failed ("no adapter recognizes this file").
+- **File names and columns:** files are recognized by their `MyHoldings-` / `MyActivity-` / `MyUnrealizedTaxLots-` names and required Stifel column headers; a file no adapter recognizes is listed on the Imports page as failed ("no adapter recognizes this file").
 - **Security types** come from Stifel's product type labels (e.g. "Common Stock", "Exchange Traded Funds", "Mutual Funds", "UIT", "Cash Product").
 - **Cash** is Stifel's sweep rows (see above), and **preferred tickers** use Stifel's notation (`WFC'L`), which is translated for market data.
 - **Reported values** (statement prices, market values, estimated annual income) are Stifel's own figures, and the UI labels them as such ("Reported values from the Stifel statement", "Stifel estimate").
 
 ### Other custodians
 
-Each format is an adapter in `backend/src/imports/adapters/` that recognizes its files (`matches(fileName, header)`) and turns rows into the common position or transaction records (`StatementAdapter` / `ActivityAdapter` in `backend/src/imports/types.ts`). Adding a custodian means writing its adapters and registering them in `ADAPTERS` in `runner.ts`; everything downstream works unchanged. Two things would need revisiting for a second custodian alongside Stifel: the global activity cutoff above (it assumes one consolidated source, so it would need to be per source) and the Stifel wording in the UI.
+Each format is an adapter in `backend/src/imports/adapters/` that recognizes its files (`matches(fileName, header)`) and turns rows into the common position or transaction records (`StatementAdapter` / `ActivityAdapter` / `TaxLotAdapter` in `backend/src/imports/types.ts`). Adding a custodian means writing its adapters and registering them in `ADAPTERS` in `runner.ts`; everything downstream works unchanged. Two things would need revisiting for a second custodian alongside Stifel: the global activity cutoff above (it assumes one consolidated source, so it would need to be per source) and the Stifel wording in the UI.
 
 ## Market data
 

@@ -110,10 +110,23 @@ export function InstrumentDetail({ id }: { id: string }) {
           <div class="kpis">
             <Stat
               label="Quantity held"
-              value={data.instrument.instrumentType === "cash" ? "—" : qty(sumDecimals(data.positions.map((p) => p.quantity ?? "0")))}
-              foot={`${data.positions.length} account(s)`}
+              value={
+                data.instrument.instrumentType === "cash" ? (
+                  "—"
+                ) : (
+                  <>
+                    {qty(sumDecimals(data.positions.map((p) => p.quantity ?? "0")))}
+                    {data.priceHistory.length > 0 && <span class="yield"> @ {price(data.priceHistory.at(-1)!.price)}</span>}
+                  </>
+                )
+              }
+              foot={`${data.positions.length} account(s)${data.priceHistory.length ? ` · reported price ${date(data.priceHistory.at(-1)!.date)}` : ""}`}
             />
-            <Stat label="Reported price" value={price(data.priceHistory.at(-1)?.price ?? null)} foot={date(data.priceHistory.at(-1)?.date)} />
+            <Stat
+              label="Total market value"
+              value={money(sumDecimals(data.positions.map((p) => p.value)))}
+              foot={`all accounts · as of ${date(data.asOfDate)}`}
+            />
             <Stat label="Identifiers" value={data.instrument.cusip ?? "—"} foot={`CUSIP · ${data.instrument.instrumentType.replace("_", " ")}`} />
             {data.group && (
               <div class="stat">

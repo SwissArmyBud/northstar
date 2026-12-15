@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { securityPeriod, aggregate, performanceTable, type SecurityInput } from "../src/portfolio/performance.js";
+import { securityPeriod, aggregate, performanceTable, ytdDays, ytdReturn, type SecurityInput } from "../src/portfolio/performance.js";
 
 // A: 10 shares now. 2-for-1 split on 2026-06-01. Closes: 100 (pre-split) a year ago, 58 a month ago, 60 now.
 // Dividends: $1.00 pre-split (= $0.50 per current share) and $0.50 post-split.
@@ -62,4 +62,33 @@ test("cash is held flat at its current amount and dilutes the return", () => {
   // 360d: A 500 -> 610, cash 500 -> 500: 110 / 1000
   assert.equal(row.periods[3].totalReturn, "0.11");
   assert.deepEqual(row.periods[3].excluded, []);
+});
+
+test("ytdDays counts from the previous year's last day", () => {
+  assert.equal(ytdDays("2026-12-14"), 348);
+  assert.equal(ytdDays("2026-01-02"), 2);
+});
+
+test("ytdReturn measures from the last close of the prior year, dividends included", () => {
+  const r = ytdReturn(
+    [
+      {
+        instrumentId: 1,
+        quantity: "10",
+        bars: [
+          { date: "2025-12-30", close: "90" },
+          { date: "2025-12-31", close: "100" },
+          { date: "2026-06-30", close: "110" },
+        ],
+        splits: [],
+        dividends: [{ exDate: "2026-03-01", rate: "2" }],
+      },
+    ],
+    "2026-06-30",
+    [1, 2],
+  );
+  assert.equal(r.baseDate, "2025-12-31");
+  assert.equal(r.totalReturn, "0.12");
+  assert.equal(r.priceReturn, "0.1");
+  assert.deepEqual(r.excluded, [{ instrumentId: 2, reason: "no market data" }]);
 });

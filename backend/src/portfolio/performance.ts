@@ -109,6 +109,25 @@ export function aggregate(components: Component[], days: number) {
   };
 }
 
+/** Days from the last day of the previous calendar year to endDate (year to date). */
+export function ytdDays(endDate: string): number {
+  const start = Date.UTC(Number(endDate.slice(0, 4)) - 1, 11, 31);
+  return Math.round((Date.parse(`${endDate}T00:00:00Z`) - start) / 86_400_000);
+}
+
+/** Year-to-date total return of one set: same method as the trailing periods, from the prior year's last close. */
+export function ytdReturn(inputs: SecurityInput[], endDate: string, instrumentIds: number[]) {
+  const days = ytdDays(endDate);
+  const byId = new Map(inputs.map((s) => [s.instrumentId, s]));
+  return aggregate(
+    instrumentIds.map((id) => {
+      const s = byId.get(id);
+      return s ? securityPeriod(s, endDate, days) : { instrumentId: id, ok: false as const, reason: "no market data" as const };
+    }),
+    days,
+  );
+}
+
 /** Return rows for named sets of securities, one cell per period. */
 export function performanceTable(inputs: SecurityInput[], endDate: string, sets: { name: string; instrumentIds: number[] }[]) {
   const comps = new Map(PERIODS.map((p) => [p, new Map(inputs.map((s) => [s.instrumentId, securityPeriod(s, endDate, p)]))]));
