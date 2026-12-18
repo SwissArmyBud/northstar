@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { Decimal } from "decimal.js";
 import { loadAlpacaCredentials, configPath } from "../marketdata/credentials.js";
-import { AlpacaError, getSnapshot, getDailyBars, getCorporateActions } from "../marketdata/alpaca.js";
+import { AlpacaError, getAsset, getSnapshot, getDailyBars, getCorporateActions } from "../marketdata/alpaca.js";
 import { periodChanges, minusDays, plusDays, barDate, dec, change, exDateInWindow, PROCESS_LAG_DAYS } from "../marketdata/research.js";
 import { minusOneYear } from "../portfolio/compute.js";
 import { today } from "../portfolio/queries.js";
@@ -42,7 +42,7 @@ export async function researchRoutes(app: FastifyInstance) {
 
     try {
       return await cached(`research:${symbol}:${asOf}`, async () => {
-        const [snap, bars, actions] = await Promise.all([
+        const [snap, bars, actions, asset] = await Promise.all([
           getSnapshot(creds, symbol),
           getDailyBars(creds, symbol, { start: minusDays(asOf, 375), adjustment: "split" }), // 360 days + room for weekends/holidays
           getCorporateActions(creds, symbol, yearAgo, plusDays(asOf, PROCESS_LAG_DAYS)).then(
@@ -53,6 +53,7 @@ export async function researchRoutes(app: FastifyInstance) {
             }),
             (e: Error) => ({ ok: false as const, error: e.message }),
           ),
+          getAsset(creds, symbol).catch(() => null), // only for the name; prices matter more than a label
         ]);
 
         const trade = snap.data.latestTrade;
@@ -79,6 +80,7 @@ export async function researchRoutes(app: FastifyInstance) {
 
         return {
           symbol,
+          name: asset?.name ?? null,
           asOf,
           source: { provider: "alpaca", snapshotFeed: snap.feed, barsFeed: bars.feed, adjustment: "split" },
           current: {

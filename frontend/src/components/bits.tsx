@@ -115,7 +115,7 @@ function GainCell({ g, lotsAsOf }: { g: HoldingGain | null | undefined; lotsAsOf
   if (g.status === "no_lots") return <td class="num muted" title={`No tax lots for this holding${asOf}`}>no basis</td>;
   if (g.status === "mismatch")
     return (
-      <td class="num muted" title={`Tax lots cover ${qty(g.lotQuantity)} units (${lotTerms(g)}), not the statement quantity${asOf}`}>
+      <td class="num muted" title={`Tax lots cover ${qty(g.lotQuantity)} units (${lotTerms(g)}), ${qty(new Decimal(g.differenceUnits).abs().toString())} ${g.differenceUnits.startsWith("-") ? "fewer" : "more"} than the statement${g.differenceValue ? `, about ${money(new Decimal(g.differenceValue).abs().toString())}` : ""}${asOf}`}>
         lots differ
       </td>
     );

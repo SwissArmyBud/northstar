@@ -8,6 +8,7 @@ import { Transactions } from "./pages/Transactions";
 import { Imports } from "./pages/Imports";
 import { Research } from "./pages/Research";
 import { Groups, GroupDetail } from "./pages/Groups";
+import { Trade } from "./pages/Trade";
 
 const NAV = [
   ["", "Overview"],
@@ -16,6 +17,7 @@ const NAV = [
   ["holdings", "Holdings"],
   ["income", "Income"],
   ["transactions", "Transactions"],
+  ["trade", "Trade calculator"],
   ["research", "Research"],
   ["imports", "Imports"],
 ] as const;
@@ -35,6 +37,8 @@ function Page({ route }: { route: string[] }) {
       return <Income />;
     case "transactions":
       return <Transactions />;
+    case "trade":
+      return <Trade />;
     case "research":
       return <Research key={id ?? ""} symbol={id} />;
     case "imports":

@@ -37,7 +37,7 @@ export interface Point { date: string; total: string }
 /** Per holding: reported market value minus tax-lot cost basis (newest lot file). */
 export type HoldingGain =
   | { status: "ok"; costBasis: string; gain: string; gainPct: string | null; lots: number; long: number; short: number }
-  | { status: "mismatch"; lotQuantity: string; costBasis: string; lots: number; long: number; short: number }
+  | { status: "mismatch"; lotQuantity: string; differenceUnits: string; differenceValue: string | null; costBasis: string; lots: number; long: number; short: number }
   | { status: "no_lots" }
   | { status: "cash" };
 
@@ -182,10 +182,25 @@ export function useApi<T>(url: string) {
   return { data, error, loading, reload: () => setNonce((n) => n + 1) };
 }
 
+/** Starting point for the trade calculator: latest-statement cash and positions per account. */
+export interface TradeInputs {
+  asOfDate: string | null;
+  /** date of the newest tax-lot file; null when none is imported */
+  lotsAsOf: string | null;
+  accounts: {
+    id: number;
+    displayName: string;
+    last4: string;
+    cash: string;
+    positions: { security: string; ticker: string | null; cusip: string | null; name: string | null; quantity: string; price: string | null; priceSource: "close" | "statement"; priceDate: string; lots: { quantity: string; costBasis: string; term: string | null }[]; lotsMatch: boolean }[];
+  }[];
+}
+
 export interface ResearchStatus { configured: boolean; source?: string; reason?: string; configPath?: string }
 
 export interface Research {
   symbol: string;
+  name: string | null;
   asOf: string;
   source: { provider: string; snapshotFeed: string; barsFeed: string; adjustment: string };
   current: { price: string; time: string | null; basis: string; prevClose: string | null; prevCloseDate: string | null; change: string | null; changePct: string | null };

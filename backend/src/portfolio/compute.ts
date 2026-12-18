@@ -266,18 +266,30 @@ export interface LotRow {
   quantity: string;
   costBasis: string;
   holdingTerm: string | null;
+  openDate?: string | null;
+}
+
+// Rounding allowed between the lot file and the statement: whichever of these is more lenient.
+// (A dollar limit alone would be stricter than 0.1 units for anything priced above $10.)
+export const LOT_QTY_TOLERANCE = "0.1";
+export const LOT_VALUE_TOLERANCE = "1";
+
+/** Lot quantity minus statement quantity, its value at the statement's price, and whether it is just rounding. */
+export function lotDifference(lotQuantity: Decimal.Value, quantity: Decimal.Value, value: Decimal.Value) {
+  const units = new Decimal(lotQuantity).minus(quantity);
+  const dollars = new Decimal(quantity).isZero() ? null : units.times(value).div(quantity);
+  const matches = units.abs().lte(LOT_QTY_TOLERANCE) || (dollars != null && dollars.abs().lte(LOT_VALUE_TOLERANCE));
+  return { units, dollars, matches };
 }
 
 /**
  * Unrealized gain per holding: reported market value (statement) minus the cost basis of the newest
  * tax-lot snapshot. Cost basis doesn't move with price, so a lot file dated after the statement is fine,
  * but only while it covers the same position: when the lots' quantity differs from the statement's by
- * more than LOT_QTY_TOLERANCE (a buy or sell in between) the holding is "mismatch" and left out rather
- * than shown wrong. Smaller differences are rounding between the two exports and are accepted.
+ * more than rounding (see lotDifference; e.g. a buy or sell in between) the holding is "mismatch" and left
+ * out rather than shown wrong.
  * Cash has no basis. Totals cover only holdings with a gain, and say how many were left out.
  */
-export const LOT_QTY_TOLERANCE = "0.1";
-
 export function unrealizedGains(
   holdings: { instrumentId: number; quantity: string | null; value: string }[],
   lots: LotRow[],
@@ -296,9 +308,18 @@ export function unrealizedGains(
     const lotQuantity = sum(mine.map((l) => l.quantity));
     const costBasis = sum(mine.map((l) => l.costBasis));
     const terms = { lots: mine.length, long: mine.filter((l) => l.holdingTerm === "long").length, short: mine.filter((l) => l.holdingTerm === "short").length };
-    if (lotQuantity.minus(h.quantity).abs().gt(LOT_QTY_TOLERANCE)) {
+    const diff = lotDifference(lotQuantity, h.quantity, h.value);
+    if (!diff.matches) {
       excluded.push(h.instrumentId);
-      return { instrumentId: h.instrumentId, status: "mismatch" as const, lotQuantity: lotQuantity.toString(), costBasis: costBasis.toString(), ...terms };
+      return {
+        instrumentId: h.instrumentId,
+        status: "mismatch" as const,
+        lotQuantity: lotQuantity.toString(),
+        differenceUnits: diff.units.toString(),
+        differenceValue: diff.dollars?.toDecimalPlaces(2).toString() ?? null,
+        costBasis: costBasis.toString(),
+        ...terms,
+      };
     }
     const gain = new Decimal(h.value).minus(costBasis);
     cost = cost.plus(costBasis);

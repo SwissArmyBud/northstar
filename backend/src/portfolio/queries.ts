@@ -71,8 +71,10 @@ export async function loadLatestTaxLots(): Promise<{ asOfDate: string | null; lo
       quantity: taxLots.quantity,
       costBasis: taxLots.costBasis,
       holdingTerm: taxLots.holdingTerm,
+      openDate: taxLots.openDate,
     })
     .from(taxLots)
-    .where(eq(taxLots.asOfDate, d));
+    .where(eq(taxLots.asOfDate, d))
+    .orderBy(asc(taxLots.openDate), asc(taxLots.id)); // oldest first; lots without a date last
   return { asOfDate: d, lots };
 }

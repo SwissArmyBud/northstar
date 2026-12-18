@@ -84,6 +84,26 @@ test("unrealizedGains: lot quantities within 0.1 of the statement count as a mat
   assert.equal((g.holdings[0] as { gain: string }).gain, "215");
 });
 
+test("unrealizedGains: differences worth up to $1 also match; larger ones report the gap", () => {
+  const g = unrealizedGains(
+    [
+      { instrumentId: 1, quantity: "1000", value: "1000" }, // $1 a unit, 1 unit apart = $1.00
+      { instrumentId: 2, quantity: "1000", value: "1000" }, // 1.01 units apart = $1.01
+      { instrumentId: 3, quantity: "10", value: "1000" }, // $100 a unit, 0.1 apart = $10, within the unit limit
+      { instrumentId: 4, quantity: "0", value: "0" },
+    ],
+    [lot(1, "999", "900"), lot(2, "998.99", "900"), lot(3, "10.1", "900"), lot(4, "5", "50")],
+  );
+  assert.deepEqual(
+    g.holdings.map((h) => h.status),
+    ["ok", "mismatch", "ok", "mismatch"],
+  );
+  const gap = g.holdings[1] as { differenceUnits: string; differenceValue: string | null };
+  assert.equal(gap.differenceUnits, "-1.01");
+  assert.equal(gap.differenceValue, "-1.01");
+  assert.equal((g.holdings[3] as { differenceValue: string | null }).differenceValue, null);
+});
+
 test("unrealizedGains: cash skipped; no lots and quantity mismatches excluded from totals", () => {
   const g = unrealizedGains(
     [

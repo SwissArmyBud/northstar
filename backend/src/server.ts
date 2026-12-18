@@ -10,6 +10,7 @@ import { portfolioRoutes } from "./routes/portfolio.js";
 import { researchRoutes } from "./routes/research.js";
 import { marketDataRoutes } from "./routes/marketData.js";
 import { groupRoutes } from "./routes/groups.js";
+import { tradeRoutes } from "./routes/trade.js";
 import { enqueueSync } from "./marketdata/sync.js";
 
 export function buildServer() {
@@ -31,6 +32,7 @@ export function buildServer() {
   app.register(researchRoutes);
   app.register(marketDataRoutes);
   app.register(groupRoutes);
+  app.register(tradeRoutes);
 
   app.addHook("onClose", async () => {
     await pool.end();
